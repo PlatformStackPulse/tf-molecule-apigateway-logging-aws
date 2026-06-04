@@ -1,39 +1,42 @@
 # Molecule: API Gateway CloudWatch Logging (IAM Role + Policy + Account + Log Group)
 
-module "iam_role" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-iam-role-aws.git?ref=c6bc7003dc846b588c7334180f80217a3bad08f1"
+resource "aws_iam_role" "apigw_logging" {
+  count = module.this.enabled ? 1 : 0
 
-  context            = module.this.context
+  name = "${module.this.id}-apigw-logging"
+
   assume_role_policy = jsonencode({
     Version = "2012-10-17"
     Statement = [{
-      Action = "sts:AssumeRole"
-      Effect = "Allow"
+      Action    = "sts:AssumeRole"
+      Effect    = "Allow"
       Principal = { Service = "apigateway.amazonaws.com" }
     }]
   })
+
+  tags = module.this.tags
 }
 
-module "policy_attachment" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-iam-role-policy-attachment-aws.git?ref=c6719afbd6067eee7db36aaa5acc581d108bf413"
+resource "aws_iam_role_policy_attachment" "apigw_logging" {
+  count = module.this.enabled ? 1 : 0
 
-  context    = module.this.context
-  role_name  = module.iam_role.name
+  role       = aws_iam_role.apigw_logging[0].name
   policy_arn = "arn:aws:iam::aws:policy/service-role/AmazonAPIGatewayPushToCloudWatchLogs"
-
-  depends_on = [module.iam_role]
 }
 
 resource "aws_api_gateway_account" "this" {
-  cloudwatch_role_arn = module.iam_role.arn
+  count = module.this.enabled ? 1 : 0
 
-  depends_on = [module.policy_attachment]
+  cloudwatch_role_arn = aws_iam_role.apigw_logging[0].arn
+
+  depends_on = [aws_iam_role_policy_attachment.apigw_logging]
 }
 
-module "log_group" {
-  source = "git::https://github.com/PlatformStackPulse/tf-atom-cloudwatch-log-group-aws.git?ref=d05ce1626c5f7079ed66a5888fb58e2556d4e9aa"
+resource "aws_cloudwatch_log_group" "api_logs" {
+  count = module.this.enabled ? 1 : 0
 
-  context        = module.this.context
-  name           = "/aws/apigateway/${var.name_prefix}"
-  retention_days = var.retention_days
+  name              = "/aws/apigateway/${var.name_prefix}"
+  retention_in_days = var.retention_days
+
+  tags = module.this.tags
 }
