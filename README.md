@@ -1,6 +1,33 @@
 # tf-molecule-apigateway-logging-aws
 
-Terraform molecule (PlatformStackPulse). See the module documentation below.
+Terraform molecule (PlatformStackPulse) that wires up **API Gateway → CloudWatch access logging** end to end: the IAM role API Gateway assumes, the AWS-managed push-to-CloudWatch policy attachment, the account-level `cloudwatch_role_arn` setting, and a dedicated log group.
+
+## Features
+
+- **IAM role for API Gateway logging** — role trusted by `apigateway.amazonaws.com` with the AWS-managed `AmazonAPIGatewayPushToCloudWatchLogs` policy attached.
+- **Account-level wiring** — sets the API Gateway account `cloudwatch_role_arn` (ordered after the policy attachment) so REST APIs can emit execution/access logs.
+- **Dedicated log group** — creates `/aws/apigateway/<name_prefix>` with a configurable `retention_days` (default 30).
+- **Consistent naming & tagging** — all names and tags flow from the [tf-label](https://github.com/PlatformStackPulse/tf-label) `module.this` context (namespace / stage / name / attributes).
+- **`enabled` toggle** — set `enabled = false` (via context) to create nothing while keeping the module in the graph.
+
+## Usage
+
+```hcl
+module "apigw_logging" {
+  source = "git::https://github.com/PlatformStackPulse/tf-molecule-apigateway-logging-aws.git?ref=v1.0.0"
+
+  # tf-label context
+  namespace = "eg"
+  stage     = "prod"
+  name      = "rest"
+
+  # Required
+  name_prefix = "eg-prod-rest"
+
+  # Optional (defaults to 30)
+  retention_days = 14
+}
+```
 
 <!-- BEGIN_TF_DOCS -->
 ### Requirements
@@ -63,3 +90,15 @@ Terraform molecule (PlatformStackPulse). See the module documentation below.
 | <a name="output_log_group_name"></a> [log\_group\_name](#output\_log\_group\_name) | Name of the CloudWatch log group |
 | <a name="output_role_arn"></a> [role\_arn](#output\_role\_arn) | ARN of the IAM role for API Gateway logging |
 <!-- END_TF_DOCS -->
+
+## Tests
+
+Unit tests use a mock AWS provider (no real AWS calls) and assert on plan-known
+values — the tf-label id, input pass-throughs, and resource counts.
+
+```bash
+make test-unit
+# or
+terraform init -backend=false
+terraform test -test-directory=tests/unit
+```
